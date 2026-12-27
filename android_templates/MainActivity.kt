@@ -28,12 +28,20 @@ class MainActivity : FlutterActivity() {
                         return@setMethodCallHandler
                     }
                     val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                    val wallpaperManager = WallpaperManager.getInstance(applicationContext)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        wallpaperManager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
-                        result.success(true)
-                    } else {
-                        result.error("UNSUPPORTED_OS", "Membutuhkan Android 7.0 (API 24) atau lebih baru", null)
+                    if (bitmap == null) {
+                        result.error("DECODE_ERROR", "Gagal membaca gambar PNG: $imagePath", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val wallpaperManager = WallpaperManager.getInstance(applicationContext)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                            wallpaperManager.setBitmap(bitmap, null, true, WallpaperManager.FLAG_LOCK)
+                            result.success(true)
+                        } else {
+                            result.error("UNSUPPORTED_OS", "Membutuhkan Android 7.0 (API 24) atau lebih baru", null)
+                        }
+                    } finally {
+                        bitmap.recycle()
                     }
                 } catch (e: Exception) {
                     result.error("WALLPAPER_ERROR", e.localizedMessage, null)

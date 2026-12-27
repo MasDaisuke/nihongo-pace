@@ -139,6 +139,19 @@ class DashboardScreen extends ConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: 'Ganti Mode Terang / Gelap',
+            icon: Icon(
+              ref.watch(appThemeModeProvider) == ThemeMode.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+            onPressed: () {
+              final current = ref.read(appThemeModeProvider);
+              ref.read(appThemeModeProvider.notifier).state =
+                  current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+            },
+          ),
+          IconButton(
             tooltip: 'Pengingat Harian',
             icon: const Icon(Icons.notifications_outlined),
             onPressed: () {
@@ -261,10 +274,15 @@ class DashboardScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
 
-            // Level Selector N5 - N1
+            // Level Selector N5 - N1 (dipisah per kelas, bebas lompat tanpa syarat)
             const Text(
-              'Pilih Level JLPT',
+              'Pilih Kelas JLPT (N5 – N1)',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              'Dataset dipisah per kelas — bebas lanjut ke N4–N1 meski kelas sebelumnya belum selesai',
+              style: TextStyle(fontSize: 11.5, color: Colors.white60),
             ),
             const SizedBox(height: 10),
             Row(

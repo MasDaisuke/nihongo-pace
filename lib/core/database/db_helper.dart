@@ -152,6 +152,18 @@ class DbHelper {
     return rows.map(KanjiModel.fromMap).toList();
   }
 
+  Future<KanjiModel?> getKanjiById(int id) async {
+    final db = await database;
+    final rows = await db.query(
+      tableKanji,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return KanjiModel.fromMap(rows.first);
+  }
+
   Future<KanjiModel?> getRandomKanji({String? level}) async {
     final db = await database;
     final rows = await db.query(

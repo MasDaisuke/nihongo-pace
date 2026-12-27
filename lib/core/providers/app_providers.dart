@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models/grammar_model.dart';
@@ -8,6 +9,9 @@ import '../database/db_helper.dart';
 const List<String> jlptLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
 
 final dbHelperProvider = Provider<DbHelper>((ref) => DbHelper.instance);
+
+/// Mode tema aplikasi: Dark atau Light (ikon navigasi monokrom hitam/putih).
+final appThemeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
 final selectedLevelProvider = StateProvider<String>((ref) => 'N5');
 

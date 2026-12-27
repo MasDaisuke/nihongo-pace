@@ -57,7 +57,7 @@ Membangun aplikasi mobile Android gratis dan *offline-first* untuk belajar Bahas
 
 ### Fase 4: Generator & Auto-Updater Lock Screen Wallpaper
 1. Pastikan `MainActivity.kt` sudah terdaftar dengan `MethodChannel("com.nihongopace/wallpaper")`.
-2. Implementasikan fungsi renderer `Canvas` di `lib/core/services/wallpaper_service.dart` untuk menggambar kartu Kanji di *safe zone* (Y: 55%–78%).
+2. Implementasikan fungsi renderer `Canvas` di `lib/core/services/wallpaper_service.dart` untuk menggambar blok Kanji *borderless/floating* monokrom di *safe zone* (Y: 28%–39%).
 3. Hubungkan `lib/core/services/background_worker.dart` dengan `workmanager` agar wallpaper otomatis berganti sesuai interval pilihan pengguna.
 4. Bangun halaman Preview & Pengaturan Wallpaper di `lib/features/wallpaper_config/wallpaper_config_screen.dart`.
 
