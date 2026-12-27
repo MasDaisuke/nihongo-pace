@@ -2,12 +2,115 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
+import '../../data/models/grammar_model.dart';
+import '../../data/models/kanji_model.dart';
 import '../learning/learning_screen.dart';
+import '../learning/quiz_generator.dart';
 import '../reminder/reminder_screen.dart';
 import '../wallpaper_config/wallpaper_config_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
+
+  Future<void> _openLearning(
+    BuildContext context,
+    WidgetRef ref, {
+    required String level,
+    required LearningTrack track,
+    required LearningMode mode,
+  }) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LearningScreen(
+          level: level,
+          initialTrack: track,
+          initialMode: mode,
+        ),
+      ),
+    );
+    refreshLearningProviders(ref, level);
+  }
+
+  void _showAllKanjiSheet(
+    BuildContext context,
+    String level,
+    List<KanjiModel> list,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF16181D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _SearchableCatalogSheet<KanjiModel>(
+        title: 'Semua Kanji $level (${list.length})',
+        items: list,
+        matcher: (k, q) =>
+            k.character.contains(q) ||
+            k.meaning.toLowerCase().contains(q) ||
+            k.kunyomiHiragana.contains(q) ||
+            k.onyomiHiragana.contains(q),
+        itemBuilder: (k) => ListTile(
+          leading: Text(
+            k.character,
+            style: const TextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w300,
+              color: Colors.white,
+            ),
+          ),
+          title: Text(k.meaning, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            'Kun: ${k.kunyomiHiragana} • On: ${k.onyomiHiragana}',
+            style: const TextStyle(fontSize: 12, color: Colors.white60),
+          ),
+          trailing: Text(
+            k.exampleWord,
+            style: const TextStyle(fontSize: 12, color: Color(0xFFFF9B8C)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAllGrammarSheet(
+    BuildContext context,
+    String level,
+    List<GrammarModel> list,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF16181D),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _SearchableCatalogSheet<GrammarModel>(
+        title: 'Semua Bunpou $level (${list.length})',
+        items: list,
+        matcher: (g, q) =>
+            g.pattern.toLowerCase().contains(q) ||
+            g.meaning.toLowerCase().contains(q) ||
+            g.structure.toLowerCase().contains(q),
+        itemBuilder: (g) => ListTile(
+          title: Text(
+            g.pattern,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFFF9B8C),
+            ),
+          ),
+          subtitle: Text(
+            '${g.meaning}\n${g.exampleJp}',
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
+          isThreeLine: true,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -16,8 +119,6 @@ class DashboardScreen extends ConsumerWidget {
     final summaryAsync = ref.watch(levelSummaryProvider(selectedLevel));
     final kanjiAsync = ref.watch(kanjiByLevelProvider(selectedLevel));
     final grammarAsync = ref.watch(grammarByLevelProvider(selectedLevel));
-
-    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -61,13 +162,12 @@ class DashboardScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(userStatsProvider);
-          ref.invalidate(levelSummaryProvider(selectedLevel));
+          refreshLearningProviders(ref, selectedLevel);
           ref.invalidate(kanjiByLevelProvider(selectedLevel));
           ref.invalidate(grammarByLevelProvider(selectedLevel));
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
             // Streak & XP Card
             statsAsync.when(
@@ -208,7 +308,7 @@ class DashboardScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 18),
 
-            // Summary & CTA Card
+            // Summary & Mode Entry Card
             summaryAsync.when(
               data: (summary) => Container(
                 padding: const EdgeInsets.all(18),
@@ -258,6 +358,13 @@ class DashboardScreen extends ConsumerWidget {
                             label: 'Kanji',
                             value: '${summary.learnedKanji}/${summary.totalKanji}',
                             icon: Icons.translate,
+                            onTap: () => _openLearning(
+                              context,
+                              ref,
+                              level: selectedLevel,
+                              track: LearningTrack.kanji,
+                              mode: LearningMode.flashcard,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -267,36 +374,70 @@ class DashboardScreen extends ConsumerWidget {
                             value:
                                 '${summary.learnedGrammar}/${summary.totalGrammar}',
                             icon: Icons.menu_book_outlined,
+                            onTap: () => _openLearning(
+                              context,
+                              ref,
+                              level: selectedLevel,
+                              track: LearningTrack.grammar,
+                              mode: LearningMode.flashcard,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFE06351),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFE06351),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => _openLearning(
+                              context,
+                              ref,
+                              level: selectedLevel,
+                              track: LearningTrack.kanji,
+                              mode: LearningMode.flashcard,
+                            ),
+                            icon: const Icon(Icons.style_outlined, size: 18),
+                            label: const Text(
+                              'Flashcard SRS',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
                           ),
                         ),
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const LearningScreen(),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white24),
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text(
-                          'Mulai Sesi Belajar',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                            onPressed: () => _openLearning(
+                              context,
+                              ref,
+                              level: selectedLevel,
+                              track: LearningTrack.kanji,
+                              mode: LearningMode.quiz,
+                            ),
+                            icon: const Icon(Icons.quiz_outlined, size: 18),
+                            label: const Text(
+                              'Kuis',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -307,112 +448,166 @@ class DashboardScreen extends ConsumerWidget {
               ),
               error: (e, _) => Text('Gagal memuat ringkasan: $e'),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 22),
 
-            // Seeded Kanji Preview from SQLite
-            Text(
-              'Daftar Kanji $selectedLevel (SQLite)',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
+            // Kanji Preview (12 items + View All modal for smooth N1 performance)
             kanjiAsync.when(
-              data: (kanjiList) => Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: kanjiList.map((k) {
-                  return Container(
-                    width: 104,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1C1E24),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white10),
-                    ),
-                    child: Column(
+              data: (kanjiList) {
+                final preview = kanjiList.take(12).toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          k.character,
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          k.meaning,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          k.onyomiHiragana,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          'Kanji $selectedLevel (${kanjiList.length})',
                           style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.white54,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                           ),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              _showAllKanjiSheet(context, selectedLevel, kanjiList),
+                          child: const Text('Lihat Semua'),
                         ),
                       ],
                     ),
-                  );
-                }).toList(),
-              ),
+                    const SizedBox(height: 6),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: preview.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 1.0,
+                      ),
+                      itemBuilder: (_, i) {
+                        final k = preview[i];
+                        return Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1C1E24),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white10),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                k.character,
+                                style: const TextStyle(
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w300,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                k.meaning,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                k.kunyomiHiragana != '-'
+                                    ? k.kunyomiHiragana
+                                    : k.onyomiHiragana,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                );
+              },
               loading: () => const LinearProgressIndicator(),
               error: (e, _) => Text('Error memuat Kanji: $e'),
             ),
             const SizedBox(height: 20),
 
-            // Seeded Grammar Preview from SQLite
-            Text(
-              'Pola Kalimat $selectedLevel (SQLite)',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 10),
+            // Grammar Preview (5 items + View All modal)
             grammarAsync.when(
-              data: (grammarList) => Column(
-                children: grammarList.map((g) {
-                  return Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1C1E24),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white10),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              data: (grammarList) {
+                final preview = grammarList.take(5).toList();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          g.pattern,
+                          'Pola Kalimat $selectedLevel (${grammarList.length})',
                           style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFFF9B8C),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          g.meaning,
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          g.exampleJp,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.white60,
+                        TextButton(
+                          onPressed: () => _showAllGrammarSheet(
+                            context,
+                            selectedLevel,
+                            grammarList,
                           ),
+                          child: const Text('Lihat Semua'),
                         ),
                       ],
                     ),
-                  );
-                }).toList(),
-              ),
+                    const SizedBox(height: 6),
+                    ...preview.map((g) {
+                      return Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1C1E24),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.white10),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              g.pattern,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFFFF9B8C),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              g.meaning,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              g.exampleJp,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white60,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
+                );
+              },
               loading: () => const LinearProgressIndicator(),
               error: (e, _) => Text('Error memuat Bunpou: $e'),
             ),
@@ -427,40 +622,141 @@ class _StatTile extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
+  final VoidCallback onTap;
 
   const _StatTile({
     required this.label,
     required this.value,
     required this.icon,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14161B),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: const Color(0xFFE06351)),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(fontSize: 11, color: Colors.white54),
-              ),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF14161B),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFFE06351)),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(fontSize: 11, color: Colors.white54),
                 ),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchableCatalogSheet<T> extends StatefulWidget {
+  final String title;
+  final List<T> items;
+  final bool Function(T item, String query) matcher;
+  final Widget Function(T item) itemBuilder;
+
+  const _SearchableCatalogSheet({
+    required this.title,
+    required this.items,
+    required this.matcher,
+    required this.itemBuilder,
+  });
+
+  @override
+  State<_SearchableCatalogSheet<T>> createState() =>
+      _SearchableCatalogSheetState<T>();
+}
+
+class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? widget.items
+        : widget.items.where((item) => widget.matcher(item, q)).toList();
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.78,
+      minChildSize: 0.45,
+      maxChildSize: 0.94,
+      builder: (_, scrollController) => Column(
+        children: [
+          const SizedBox(height: 10),
+          Container(
+            width: 38,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white24,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  '${filtered.length} hasil',
+                  style: const TextStyle(fontSize: 12, color: Colors.white54),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Cari karakter, arti, atau bacaan...',
+                prefixIcon: const Icon(Icons.search, size: 18),
+                filled: true,
+                fillColor: const Color(0xFF1C1E24),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
               ),
-            ],
+            ),
+          ),
+          Expanded(
+            child: ListView.separated(
+              controller: scrollController,
+              itemCount: filtered.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, color: Colors.white10),
+              itemBuilder: (_, index) => widget.itemBuilder(filtered[index]),
+            ),
           ),
         ],
       ),

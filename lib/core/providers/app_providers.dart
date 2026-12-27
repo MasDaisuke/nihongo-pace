@@ -11,6 +11,9 @@ final dbHelperProvider = Provider<DbHelper>((ref) => DbHelper.instance);
 
 final selectedLevelProvider = StateProvider<String>((ref) => 'N5');
 
+/// Preferensi aksara bacaan untuk kuis & flashcard (false = Hiragana, true = Katakana).
+final useKatakanaReadingProvider = StateProvider<bool>((ref) => false);
+
 final userStatsProvider = FutureProvider<UserStatsModel>((ref) async {
   return ref.read(dbHelperProvider).getUserStats();
 });
@@ -29,3 +32,20 @@ final grammarByLevelProvider =
     FutureProvider.family<List<GrammarModel>, String>((ref, level) async {
   return ref.read(dbHelperProvider).getGrammarByLevel(level);
 });
+
+final dueKanjiProvider =
+    FutureProvider.family<List<KanjiModel>, String>((ref, level) async {
+  return ref.read(dbHelperProvider).getDueKanji(level: level, limit: 15);
+});
+
+final dueGrammarProvider =
+    FutureProvider.family<List<GrammarModel>, String>((ref, level) async {
+  return ref.read(dbHelperProvider).getDueGrammar(level: level, limit: 15);
+});
+
+void refreshLearningProviders(WidgetRef ref, String level) {
+  ref.invalidate(userStatsProvider);
+  ref.invalidate(levelSummaryProvider(level));
+  ref.invalidate(dueKanjiProvider(level));
+  ref.invalidate(dueGrammarProvider(level));
+}
