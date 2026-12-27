@@ -34,11 +34,11 @@ Membangun aplikasi mobile Android gratis dan *offline-first* untuk belajar Bahas
   - Interval pembaruan: Setiap 1 jam, 3 jam, 6 jam, 12 jam, atau 24 jam.
   - Jenis bacaan: Kun'yomi, On'yomi, atau Keduanya.
   - Aksara kana: Hiragana atau Katakana.
-  - Pilihan tema warna background (Dark Minimalist, Terracotta/Coral, Matcha, Navy) atau gambar background kustom dari galeri.
+  - Tema warna: **Monokrom Hitam-Putih** (Hitam Pekat teks putih / Putih Bersih teks hitam) dengan tipografi Kanji **Light (`FontWeight.w300`)**, tanpa bold.
 - **Layout Rendering (`Canvas`):**
   - Resolusi menyesuaikan ukuran layar perangkat (`MediaQuery` disimpan ke `SharedPreferences`).
-  - **Safe Zone:** Kartu Kanji digambar di koordinat Y = 55% hingga 78% tinggi layar agar tidak bertabrakan dengan jam vertikal besar di bagian atas lock screen.
-  - Isi Kartu: Karakter Kanji besar di kiri; Bacaan Kana, Arti, dan 1 contoh kosakata di kanan.
+  - **Safe Zone:** Kartu Kanji digambar sedikit lebih ke atas di koordinat **Y = 40% hingga 62%** tinggi layar (menyesuaikan jam lock screen format horizontal di bagian atas).
+  - Isi Kartu: Karakter Kanji besar bergaya *light* di kiri; Bacaan Kana, Arti, dan 1 contoh kosakata di kanan.
 
 ## 4. Roadmap Eksekusi (Instruksi untuk AI Agent / Antigravity)
 
