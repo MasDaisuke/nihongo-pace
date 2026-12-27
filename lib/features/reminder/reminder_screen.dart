@@ -242,7 +242,7 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
                       ),
                       Switch(
                         value: _masterEnabled,
-                        activeColor: const Color(0xFFE06351),
+                        activeThumbColor: const Color(0xFFE06351),
                         onChanged: (val) async {
                           setState(() => _masterEnabled = val);
                           await _persist(
@@ -334,7 +334,7 @@ class _ReminderScreenState extends ConsumerState<ReminderScreen> {
                         const Spacer(),
                         Switch(
                           value: slot.enabled,
-                          activeColor: const Color(0xFFE06351),
+                          activeThumbColor: const Color(0xFFE06351),
                           onChanged: !_masterEnabled
                               ? null
                               : (val) async {

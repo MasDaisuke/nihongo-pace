@@ -430,7 +430,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.04),
+              color: const Color(0x0AFFFFFF),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -497,7 +497,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               ),
               Switch(
                 value: _settings.autoUpdateEnabled,
-                activeColor: const Color(0xFFE06351),
+                activeThumbColor: const Color(0xFFE06351),
                 onChanged: (enabled) {
                   _updateSettings(
                     _settings.copyWith(autoUpdateEnabled: enabled),
@@ -1011,11 +1011,11 @@ class _LockScreenMockup extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
         border: Border.all(color: Colors.white24, width: 3),
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
-            color: Colors.black.withOpacity(0.45),
+            color: Color(0x73000000),
             blurRadius: 24,
-            offset: const Offset(0, 12),
+            offset: Offset(0, 12),
           ),
         ],
       ),

@@ -1,6 +1,5 @@
 import 'dart:ui';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -51,10 +50,7 @@ class BackgroundWorker {
   static Future<void> initAndSync() async {
     if (!_initialized) {
       try {
-        await Workmanager().initialize(
-          callbackDispatcher,
-          isInDebugMode: kDebugMode,
-        );
+        await Workmanager().initialize(callbackDispatcher);
         _initialized = true;
       } catch (e) {
         debugPrint('WorkManager init skipped/failed on this platform: $e');
@@ -85,9 +81,9 @@ class BackgroundWorker {
         wallpaperUpdateTaskName,
         frequency: Duration(hours: hours),
         initialDelay: Duration(hours: hours),
-        existingWorkPolicy: ExistingWorkPolicy.replace,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.replace,
         constraints: Constraints(
-          networkType: NetworkType.not_required,
+          networkType: NetworkType.notRequired,
           requiresBatteryNotLow: false,
           requiresCharging: false,
           requiresStorageNotLow: false,
@@ -105,10 +101,10 @@ class BackgroundWorker {
     if (!_initialized) return;
     try {
       await Workmanager().registerOneOffTask(
-        '${wallpaperPeriodicUniqueName}.oneoff.${DateTime.now().millisecondsSinceEpoch}',
+        '$wallpaperPeriodicUniqueName.oneoff.${DateTime.now().millisecondsSinceEpoch}',
         wallpaperUpdateTaskName,
         existingWorkPolicy: ExistingWorkPolicy.replace,
-        constraints: Constraints(networkType: NetworkType.not_required),
+        constraints: Constraints(networkType: NetworkType.notRequired),
       );
     } catch (e) {
       debugPrint('WorkManager runOneOffNow error: $e');
