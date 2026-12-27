@@ -17,7 +17,7 @@ Pastikan versi SDK dan desugaring (wajib untuk `flutter_local_notifications` v17
   `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")`
 
 ## 3. Salin Template Native dari `android_templates/`
-1. Salin seluruh `<uses-permission>` dari `android_templates/AndroidManifest_permissions.xml` ke dalam tag `<manifest>` di `android/app/src/main/AndroidManifest.xml`.
+1. Salin seluruh `<uses-permission>` dari `android_templates/AndroidManifest_permissions.xml` ke dalam tag `<manifest>`, dan salin kedua `<receiver>` (`ScheduledNotificationReceiver` & `ScheduledNotificationBootReceiver`) ke dalam tag `<application>` pada `android/app/src/main/AndroidManifest.xml`.
 2. Ganti isi `android/app/src/main/kotlin/com/nihongopace/app/MainActivity.kt` dengan `android_templates/MainActivity.kt` agar `MethodChannel("com.nihongopace/wallpaper")` aktif.
 
 ## 4. Verifikasi
