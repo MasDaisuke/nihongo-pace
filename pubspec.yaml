@@ -27,5 +27,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/data/kanji_sample.json
-    - assets/data/grammar_sample.json
+    - assets/data/kanji_n5_n1.json
+    - assets/data/grammar_n5_n1.json

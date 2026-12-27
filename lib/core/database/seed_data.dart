@@ -20,8 +20,8 @@ class SeedResult {
 }
 
 class SeedDataLoader {
-  static const String kanjiAssetPath = 'assets/data/kanji_sample.json';
-  static const String grammarAssetPath = 'assets/data/grammar_sample.json';
+  static const String kanjiAssetPath = 'assets/data/kanji_n5_n1.json';
+  static const String grammarAssetPath = 'assets/data/grammar_n5_n1.json';
 
   /// Memuat data Kanji dan Grammar dari assets JSON ke SQLite jika tabel masih kosong.
   static Future<SeedResult> seedIfEmpty({DbHelper? dbHelper}) async {
