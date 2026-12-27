@@ -91,25 +91,16 @@ class _AppBootstrapState extends ConsumerState<_AppBootstrap> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '日',
-                style: TextStyle(
-                  fontSize: 64,
-                  fontWeight: FontWeight.w200,
-                  color: c.text,
-                  height: 1.0,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  'assets/branding/app_icon.png',
+                  width: 148,
+                  height: 148,
+                  fit: BoxFit.cover,
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                'NihongoPace',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: c.text,
-                ),
-              ),
-              const SizedBox(height: 8),
               Text(
                 _status,
                 textAlign: TextAlign.center,

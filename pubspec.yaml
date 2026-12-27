@@ -1,7 +1,7 @@
 name: nihongopace
 description: Offline-first self-paced Japanese learning app (N5-N1) with gamification and dynamic lock screen Kanji wallpaper.
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -29,3 +29,4 @@ flutter:
   assets:
     - assets/data/kanji_n5_n1.json
     - assets/data/grammar_n5_n1.json
+    - assets/branding/app_icon.png

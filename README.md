@@ -1,4 +1,6 @@
-# Project Blueprint: NihongoPace (Self-Paced Japanese Learning & Lock Screen Kanji App)
+![NihongoPace Cover](assets/branding/nihongopace_cover.png)
+
+# NihongoPace — Self-Paced Japanese Learning & Lock Screen Kanji App
 
 ## 1. Tujuan Proyek
 Membangun aplikasi mobile Android gratis dan *offline-first* untuk belajar Bahasa Jepang secara mandiri (*self-learn pace*) dari level JLPT N5 hingga N1, dilengkapi pengingat harian, gamifikasi (Kanji & Pola Kalimat), serta fitur *dynamic lock screen wallpaper* yang diperbarui secara berkala.
