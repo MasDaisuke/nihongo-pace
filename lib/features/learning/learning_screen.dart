@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/db_helper.dart';
 import '../../core/providers/app_providers.dart';
 import '../../core/services/wallpaper_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../data/models/grammar_model.dart';
 import '../../data/models/kanji_model.dart';
 import 'quiz_generator.dart';
@@ -12,12 +13,14 @@ class LearningScreen extends ConsumerStatefulWidget {
   final String? level;
   final LearningTrack initialTrack;
   final LearningMode initialMode;
+  final bool embedded;
 
   const LearningScreen({
     super.key,
     this.level,
     this.initialTrack = LearningTrack.kanji,
     this.initialMode = LearningMode.flashcard,
+    this.embedded = false,
   });
 
   @override
@@ -212,6 +215,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    if (widget.embedded) {
+      ref.listen<String>(selectedLevelProvider, (prev, next) {
+        if (next != _level) {
+          _level = next;
+          _loadSession();
+        }
+      });
+    }
+
     final useKatakana = ref.watch(useKatakanaReadingProvider);
     final totalCount = _mode == LearningMode.flashcard
         ? (_track == LearningTrack.kanji ? _kanjiDeck.length : _grammarDeck.length)
@@ -221,86 +234,125 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         ? 0.0
         : (_sessionComplete ? 1.0 : (currentStep + 1) / totalCount);
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          'Belajar JLPT $_level',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-        ),
-        actions: [
-          if (_track == LearningTrack.kanji)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ActionChip(
-                backgroundColor: const Color(0xFF1C1E24),
-                side: const BorderSide(color: Colors.white12),
-                label: Text(
-                  useKatakana ? 'カタカナ' : 'ひらがな',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                onPressed: () {
-                  ref.read(useKatakanaReadingProvider.notifier).state = !useKatakana;
-                  _loadSession();
-                },
-              ),
-            ),
-          Container(
-            margin: const EdgeInsets.only(right: 14),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0x2AE06351),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '+$_sessionXp XP',
-              style: const TextStyle(
-                color: Color(0xFFFF9B8C),
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Track & Mode Controls
+    final mainBody = Column(
+      children: [
+        if (widget.embedded)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
               children: [
                 Expanded(
-                  child: _SegmentPair(
-                    leftLabel: 'Kanji',
-                    rightLabel: 'Bunpou',
-                    isLeftSelected: _track == LearningTrack.kanji,
-                    onChanged: (isLeft) {
-                      final next = isLeft ? LearningTrack.kanji : LearningTrack.grammar;
-                      if (next == _track) return;
-                      _track = next;
-                      _loadSession();
-                    },
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: jlptLevels.map((lv) {
+                        final selected = lv == _level;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(lv),
+                            selected: selected,
+                            selectedColor: c.accent,
+                            backgroundColor: c.surface,
+                            side: BorderSide(
+                              color: selected ? c.accent : c.border,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selected ? Colors.white : c.text,
+                            ),
+                            onSelected: (_) {
+                              ref.read(selectedLevelProvider.notifier).state = lv;
+                            },
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _SegmentPair(
-                    leftLabel: 'Flashcard',
-                    rightLabel: 'Kuis',
-                    isLeftSelected: _mode == LearningMode.flashcard,
-                    onChanged: (isLeft) {
-                      final next = isLeft ? LearningMode.flashcard : LearningMode.quiz;
-                      if (next == _mode) return;
-                      _mode = next;
+                const SizedBox(width: 6),
+                if (_track == LearningTrack.kanji)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      ref.read(useKatakanaReadingProvider.notifier).state =
+                          !useKatakana;
                       _loadSession();
                     },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Text(
+                        useKatakana ? 'カタカナ' : 'ひらがな',
+                        style: TextStyle(fontSize: 11, color: c.text),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '+$_sessionXp XP',
+                    style: TextStyle(
+                      color: c.accentText,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+        // Track & Mode Controls
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: _SegmentPair(
+                  leftLabel: 'Kanji',
+                  rightLabel: 'Bunpou',
+                  isLeftSelected: _track == LearningTrack.kanji,
+                  onChanged: (isLeft) {
+                    final next = isLeft ? LearningTrack.kanji : LearningTrack.grammar;
+                    if (next == _track) return;
+                    _track = next;
+                    _loadSession();
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SegmentPair(
+                  leftLabel: 'Flashcard',
+                  rightLabel: 'Kuis',
+                  isLeftSelected: _mode == LearningMode.flashcard,
+                  onChanged: (isLeft) {
+                    final next = isLeft ? LearningMode.flashcard : LearningMode.quiz;
+                    if (next == _mode) return;
+                    _mode = next;
+                    _loadSession();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
 
           // Progress bar
           Padding(
@@ -313,10 +365,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                     child: LinearProgressIndicator(
                       value: progress,
                       minHeight: 6,
-                      backgroundColor: Colors.white12,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFFE06351),
-                      ),
+                      backgroundColor: c.surface2,
+                      valueColor: AlwaysStoppedAnimation<Color>(c.accent),
                     ),
                   ),
                 ),
@@ -325,9 +375,9 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                   totalCount == 0
                       ? '0/0'
                       : '${_sessionComplete ? totalCount : currentStep + 1}/$totalCount',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white60,
+                    color: c.muted,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -357,14 +407,67 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                                 ? _buildFlashcardView(useKatakana)
                                 : _buildQuizView(),
           ),
+          if (widget.embedded) const SizedBox(height: 76),
+        ],
+      );
+
+    if (widget.embedded) return mainBody;
+
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(
+        title: Text(
+          'Belajar JLPT $_level',
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            color: c.text,
+          ),
+        ),
+        actions: [
+          if (_track == LearningTrack.kanji)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                backgroundColor: c.surface,
+                side: BorderSide(color: c.border),
+                label: Text(
+                  useKatakana ? 'カタカナ' : 'ひらがな',
+                  style: TextStyle(fontSize: 12, color: c.text),
+                ),
+                onPressed: () {
+                  ref.read(useKatakanaReadingProvider.notifier).state =
+                      !useKatakana;
+                  _loadSession();
+                },
+              ),
+            ),
+          Container(
+            margin: const EdgeInsets.only(right: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.accentSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '+$_sessionXp XP',
+              style: TextStyle(
+                color: c.accentText,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ),
         ],
       ),
+      body: mainBody,
     );
   }
 
   Widget _buildFlashcardView(bool useKatakana) {
+    final c = AppColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
       child: Column(
         children: [
           if (_lastFeedback != null)
@@ -373,15 +476,15 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0x224CAF50),
+                color: c.successSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 _lastFeedback!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: Color(0xFF81C784),
+                  color: c.success,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -395,12 +498,12 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1C1E24),
+                  color: c.surface,
                   borderRadius: BorderRadius.circular(26),
                   border: Border.all(
                     color: _isFlipped
-                        ? const Color(0x66E06351)
-                        : Colors.white12,
+                        ? c.accent.withValues(alpha: 0.45)
+                        : c.border,
                   ),
                 ),
                 child: _track == LearningTrack.kanji
@@ -481,6 +584,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   }
 
   Widget _buildKanjiCardContent(KanjiModel k, bool useKatakana) {
+    final c = AppColors.of(context);
     final kun = useKatakana ? k.kunyomiKatakana : k.kunyomiHiragana;
     final on = useKatakana ? k.onyomiKatakana : k.onyomiHiragana;
     final primaryKana = kun != '-' ? kun.split('・').first : on.split('・').first;
@@ -492,16 +596,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
       children: [
         Text(
           _isFlipped ? 'JLPT ${k.level} • Jawaban' : 'JLPT ${k.level} • Ketuk untuk balik',
-          style: const TextStyle(fontSize: 12, color: Colors.white54),
+          style: TextStyle(fontSize: 12, color: c.muted),
         ),
         const SizedBox(height: 16),
         Text(
           k.character,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 88,
             fontWeight: FontWeight.w300,
             height: 1.05,
-            color: Colors.white,
+            color: c.text,
           ),
         ),
         if (_isFlipped) ...[
@@ -509,16 +613,16 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           if (romaji.isNotEmpty)
             Text(
               '$romaji ・ $primaryKana',
-              style: const TextStyle(fontSize: 14, color: Colors.white70),
+              style: TextStyle(fontSize: 14, color: c.muted),
             ),
           const SizedBox(height: 6),
           Text(
             k.meaning,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
-              color: Color(0xFFFF9B8C),
+              color: c.accentText,
             ),
           ),
           const SizedBox(height: 18),
@@ -661,6 +765,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
   }
 
   Widget _buildQuizView() {
+    final c = AppColors.of(context);
     final q = _questions[_questionIndex];
     final isAnswered = _selectedOption != null;
 
@@ -670,23 +775,23 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
         Container(
           padding: const EdgeInsets.all(22),
           decoration: BoxDecoration(
-            color: const Color(0xFF1C1E24),
+            color: c.surface,
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: Colors.white12),
+            border: Border.all(color: c.border),
           ),
           child: Column(
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0x2AE06351),
+                  color: c.accentSoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   q.badge,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFFFF9B8C),
+                    color: c.accentText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -701,6 +806,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                       ? FontWeight.w600
                       : FontWeight.w300,
                   height: 1.25,
+                  color: c.text,
                 ),
               ),
               if (q.subPrompt != null) ...[
@@ -708,7 +814,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
                 Text(
                   q.subPrompt!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: Colors.white60),
+                  style: TextStyle(fontSize: 13, color: c.muted),
                 ),
               ],
             ],
@@ -720,8 +826,8 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
           final isCorrectOption = idx == q.correctIndex;
           final isPicked = idx == _selectedOption;
 
-          Color bg = const Color(0xFF1C1E24);
-          Color border = Colors.white12;
+          Color bg = c.surface;
+          Color border = c.border;
           if (isAnswered) {
             if (isCorrectOption) {
               bg = const Color(0x2A22C55E);
@@ -917,13 +1023,20 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                side: const BorderSide(color: Colors.white24),
+                side: BorderSide(color: AppColors.of(context).borderStrong),
+                foregroundColor: AppColors.of(context).text,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Kembali ke Dashboard'),
+              onPressed: () {
+                if (widget.embedded) {
+                  ref.read(activeTabProvider.notifier).state = 0;
+                } else {
+                  Navigator.pop(context);
+                }
+              },
+              child: const Text('Kembali ke Beranda'),
             ),
           ),
         ],
@@ -947,12 +1060,13 @@ class _SegmentPair extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1E24),
+        color: c.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: c.border),
       ),
       child: Row(
         children: [
@@ -989,13 +1103,14 @@ class _SegmentBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFE06351) : Colors.transparent,
+          color: selected ? c.accent : Colors.transparent,
           borderRadius: BorderRadius.circular(11),
         ),
         child: Text(
@@ -1004,7 +1119,7 @@ class _SegmentBtn extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : Colors.white60,
+            color: selected ? Colors.white : c.muted,
           ),
         ),
       ),
@@ -1070,24 +1185,29 @@ class _InfoBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161B),
+        color: c.surface2,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 11, color: Colors.white54),
+            style: TextStyle(fontSize: 11, color: c.muted),
           ),
           const SizedBox(height: 4),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: c.text,
+            ),
           ),
         ],
       ),

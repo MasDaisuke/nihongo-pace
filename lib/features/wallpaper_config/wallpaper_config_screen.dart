@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/db_helper.dart';
 import '../../core/services/background_worker.dart';
 import '../../core/services/wallpaper_service.dart';
+import '../../core/theme/app_theme.dart';
 import '../../data/models/kanji_model.dart';
 
 class _WallpaperEntry {
@@ -20,7 +21,9 @@ class _WallpaperEntry {
 }
 
 class WallpaperConfigScreen extends ConsumerStatefulWidget {
-  const WallpaperConfigScreen({super.key});
+  final bool embedded;
+
+  const WallpaperConfigScreen({super.key, this.embedded = false});
 
   @override
   ConsumerState<WallpaperConfigScreen> createState() =>
@@ -38,7 +41,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
   _WallpaperEntry? _selectedEntry;
   List<KanjiModel> _allLevelKanji = const [];
   String _searchQuery = '';
-  int _visibleLimit = 24;
+  int _visibleLimit = 20;
 
   static const KanjiModel _fallbackKanji = KanjiModel(
     id: 0,
@@ -70,10 +73,19 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
   }
 
   Future<void> _captureScreenMetrics() async {
-    final size = MediaQuery.sizeOf(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final widthPx = (size.width * dpr).round().clamp(480, 2160);
-    final heightPx = (size.height * dpr).round().clamp(800, 4096);
+    final nativeMetrics = await WallpaperService.getRealDisplayMetrics();
+    int widthPx;
+    int heightPx;
+    if (nativeMetrics != null) {
+      widthPx = nativeMetrics.width;
+      heightPx = nativeMetrics.height;
+    } else {
+      if (!mounted) return;
+      final size = MediaQuery.sizeOf(context);
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      widthPx = (size.width * dpr).round().clamp(480, 2160);
+      heightPx = (size.height * dpr).round().clamp(800, 4096);
+    }
     await WallpaperService.saveScreenMetrics(widthPx, heightPx);
     if (!mounted) return;
     setState(() {
@@ -171,7 +183,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
     setState(() {
       _settings = next;
       _saving = true;
-      if (reloadDataset) _visibleLimit = 24;
+      if (reloadDataset) _visibleLimit = 20;
     });
 
     await WallpaperService.saveSettings(next);
@@ -241,6 +253,31 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
     _showSnack(result.message, isError: !result.success);
   }
 
+  Future<void> _applyViaSystemPicker() async {
+    if (_applying) return;
+    setState(() => _applying = true);
+
+    final entry = _selectedEntry ??
+        const _WallpaperEntry(kanji: _fallbackKanji, isKotoba: false);
+
+    final result = await WallpaperService.generateAndOpenSystemWallpaper(
+      kanji: entry.kanji,
+      settings: _settings,
+      asKotoba: entry.isKotoba,
+    );
+
+    if (!mounted) return;
+    final refreshed = await WallpaperService.loadSettings();
+    if (!mounted) return;
+
+    setState(() {
+      _applying = false;
+      _settings = refreshed;
+    });
+
+    _showSnack(result.message, isError: !result.success);
+  }
+
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -262,18 +299,39 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     final activeEntry = _selectedEntry ??
         const _WallpaperEntry(kanji: _fallbackKanji, isKotoba: false);
     final filteredEntries =
         _buildEntries(_allLevelKanji, _settings.contentMode, _searchQuery);
 
+    final content = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : ListView(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, widget.embedded ? 96 : 32),
+            children: [
+              _buildPreviewCard(c, activeEntry),
+              const SizedBox(height: 14),
+              _buildAutoUpdateCard(c),
+              const SizedBox(height: 14),
+              _buildThemeCard(c),
+              const SizedBox(height: 14),
+              _buildContentSettingsCard(c, activeEntry, filteredEntries),
+            ],
+          );
+
+    if (widget.embedded) return content;
+
     return Scaffold(
+      backgroundColor: c.bg,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
+        title: Text(
           'Layar Kunci Kanji',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
+            color: c.text,
+          ),
         ),
         actions: [
           if (_saving)
@@ -289,30 +347,19 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _buildPreviewCard(activeEntry),
-                const SizedBox(height: 16),
-                _buildAutoUpdateCard(),
-                const SizedBox(height: 16),
-                _buildThemeCard(),
-                const SizedBox(height: 16),
-                _buildContentSettingsCard(activeEntry, filteredEntries),
-              ],
-            ),
+      body: content,
     );
   }
 
-  Widget _buildPreviewCard(_WallpaperEntry entry) {
+  Widget _buildPreviewCard(AppColors c, _WallpaperEntry entry) {
+    final yPct = (_settings.safeZoneTopRatio * 100).round();
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1E24),
+        color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -320,19 +367,25 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Preview Layar Kunci',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Borderless • Monokrom • Safe Zone Y 28%–39%',
-                    style: TextStyle(fontSize: 11, color: Colors.white60),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Preview Layar Kunci',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: c.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Borderless • Monokrom • Posisi Y $yPct%–${yPct + 11}%',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ],
+                ),
               ),
               InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -342,14 +395,10 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: _showSafeZoneGuide
-                        ? const Color(0x2AE06351)
-                        : Colors.white10,
+                    color: _showSafeZoneGuide ? c.accentSoft : c.surface2,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: _showSafeZoneGuide
-                          ? const Color(0xFFE06351)
-                          : Colors.white12,
+                      color: _showSafeZoneGuide ? c.accent : c.border,
                     ),
                   ),
                   child: Text(
@@ -357,16 +406,14 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                      color: _showSafeZoneGuide
-                          ? const Color(0xFFFF9B8C)
-                          : Colors.white70,
+                      color: _showSafeZoneGuide ? c.accentText : c.text,
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           Center(
             child: _LockScreenMockup(
               kanji: entry.kanji,
@@ -375,7 +422,63 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               showSafeZoneGuide: _showSafeZoneGuide,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+
+          // Posisi Vertikal Lock Screen (Khusus Xiaomi / HyperOS & berbagai style jam)
+          Text(
+            'Posisi Vertikal di Layar Kunci ($yPct%) — sesuaikan dengan jam HP',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: c.muted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ('Android (28%)', 0.28),
+              ('Xiaomi / HyperOS (40%)', 0.40),
+              ('Tengah (50%)', 0.50),
+            ].map((preset) {
+              final (label, ratio) = preset;
+              final active = (_settings.safeZoneTopRatio - ratio).abs() < 0.015;
+              return ChoiceChip(
+                label: Text(label),
+                selected: active,
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
+                side: BorderSide(color: active ? c.accent : c.border),
+                labelStyle: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: active ? Colors.white : c.text,
+                ),
+                onSelected: (_) {
+                  _updateSettings(_settings.copyWith(safeZoneTopRatio: ratio));
+                },
+              );
+            }).toList(),
+          ),
+          Slider(
+            value: _settings.safeZoneTopRatio.clamp(0.24, 0.60),
+            min: 0.24,
+            max: 0.60,
+            divisions: 36,
+            activeColor: c.accent,
+            label: '$yPct%',
+            onChanged: (v) {
+              setState(() {
+                _settings = _settings.copyWith(safeZoneTopRatio: v);
+              });
+            },
+            onChangeEnd: (v) {
+              _updateSettings(_settings.copyWith(safeZoneTopRatio: v));
+            },
+          ),
+          const SizedBox(height: 6),
+
           Row(
             children: [
               Expanded(
@@ -383,54 +486,74 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _shuffleEntry,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white24),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    foregroundColor: c.text,
+                    side: BorderSide(color: c.borderStrong),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
-                  icon: const Icon(Icons.shuffle_rounded, size: 18),
+                  icon: const Icon(Icons.shuffle_rounded, size: 17),
                   label: const Text('Acak'),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 flex: 3,
                 child: FilledButton.icon(
                   onPressed: _applying ? null : _applyWallpaperNow,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFE06351),
+                    backgroundColor: c.accent,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(13),
                     ),
                   ),
                   icon: _applying
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
+                          width: 15,
+                          height: 15,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.wallpaper_rounded, size: 18),
+                      : const Icon(Icons.wallpaper_rounded, size: 17),
                   label: Text(
-                    _applying ? 'Menerapkan...' : 'Terapkan Sekarang',
+                    _applying ? 'Menerapkan...' : 'Terapkan Langsung',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _applying ? null : _applyViaSystemPicker,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.text,
+                side: BorderSide(color: c.borderStrong),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              icon: const Icon(Icons.smartphone_rounded, size: 17),
+              label: const Text(
+                'Pasang via Sistem (Rekomendasi Xiaomi / HyperOS)',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: const Color(0x0AFFFFFF),
+              color: c.surfaceInset,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -438,11 +561,11 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               children: [
                 Text(
                   'Resolusi: ${_settings.screenWidthPx} × ${_settings.screenHeightPx} px',
-                  style: const TextStyle(fontSize: 11, color: Colors.white60),
+                  style: TextStyle(fontSize: 11, color: c.muted),
                 ),
                 Text(
                   _formatDateTime(_settings.lastUpdatedAt),
-                  style: const TextStyle(fontSize: 11, color: Colors.white60),
+                  style: TextStyle(fontSize: 11, color: c.muted),
                 ),
               ],
             ),
@@ -452,13 +575,13 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
     );
   }
 
-  Widget _buildAutoUpdateCard() {
+  Widget _buildAutoUpdateCard(AppColors c) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1E24),
+        color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,35 +592,35 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0x2AE06351),
+                  color: c.accentSoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
-                  Icons.autorenew_rounded,
-                  color: Color(0xFFE06351),
-                ),
+                child: Icon(Icons.autorenew_rounded, color: c.accent),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Pembaruan Otomatis',
-                      style:
-                          TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: c.text,
+                      ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Ganti Kanji & Kotoba layar kunci secara berkala (WorkManager)',
-                      style: TextStyle(fontSize: 12, color: Colors.white60),
+                      'Ganti Kanji & Kotoba layar kunci berkala (WorkManager)',
+                      style: TextStyle(fontSize: 12, color: c.muted),
                     ),
                   ],
                 ),
               ),
               Switch(
                 value: _settings.autoUpdateEnabled,
-                activeThumbColor: const Color(0xFFE06351),
+                activeThumbColor: c.accent,
                 onChanged: (enabled) {
                   _updateSettings(
                     _settings.copyWith(autoUpdateEnabled: enabled),
@@ -511,12 +634,12 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Interval Pembaruan',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -528,16 +651,14 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               return ChoiceChip(
                 label: Text('$hours Jam'),
                 selected: selected,
-                selectedColor: const Color(0xFFE06351),
-                backgroundColor: const Color(0xFF252830),
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
                 labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
+                  color: selected ? Colors.white : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 12,
                 ),
-                side: BorderSide(
-                  color: selected ? const Color(0xFFE06351) : Colors.white12,
-                ),
+                side: BorderSide(color: selected ? c.accent : c.border),
                 onSelected: _settings.autoUpdateEnabled
                     ? (_) {
                         _updateSettings(
@@ -556,25 +677,29 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
     );
   }
 
-  Widget _buildThemeCard() {
+  Widget _buildThemeCard(AppColors c) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1E24),
+        color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Tema Monokrom',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          Text(
+            'Tema Monokrom Wallpaper',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: c.text,
+            ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Tipografi Kanji & Kotoba Light (w300) tanpa kotak kartu',
-            style: TextStyle(fontSize: 12, color: Colors.white60),
+            style: TextStyle(fontSize: 12, color: c.muted),
           ),
           const SizedBox(height: 12),
           Row(
@@ -595,12 +720,10 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF252830),
+                        color: c.surface2,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: selected
-                              ? const Color(0xFFE06351)
-                              : Colors.white12,
+                          color: selected ? c.accent : c.border,
                           width: selected ? 1.6 : 1,
                         ),
                       ),
@@ -613,7 +736,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                             decoration: BoxDecoration(
                               color: theme.backgroundColor,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.white24),
+                              border: Border.all(color: c.borderStrong),
                             ),
                             child: Text(
                               '山',
@@ -631,17 +754,15 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                               children: [
                                 Text(
                                   theme.label,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 13,
+                                    color: c.text,
                                   ),
                                 ),
                                 Text(
                                   isDark ? 'Teks putih' : 'Teks hitam',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.white60,
-                                  ),
+                                  style: TextStyle(fontSize: 11, color: c.muted),
                                 ),
                               ],
                             ),
@@ -660,6 +781,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
   }
 
   Widget _buildContentSettingsCard(
+    AppColors c,
     _WallpaperEntry activeEntry,
     List<_WallpaperEntry> filteredEntries,
   ) {
@@ -668,24 +790,28 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1E24),
+        color: c.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Konten & Format Bacaan',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: c.text,
+            ),
           ),
           const SizedBox(height: 14),
-          const Text(
+          Text(
             'Jenis Konten Layar Kunci',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -697,30 +823,28 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               return ChoiceChip(
                 label: Text(mode.label),
                 selected: selected,
-                selectedColor: const Color(0xFFE06351),
-                backgroundColor: const Color(0xFF252830),
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
                 labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
+                  color: selected ? Colors.white : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 12,
                 ),
-                side: BorderSide(
-                  color: selected ? const Color(0xFFE06351) : Colors.white12,
-                ),
+                side: BorderSide(color: selected ? c.accent : c.border),
                 onSelected: (_) {
-                  setState(() => _visibleLimit = 24);
+                  setState(() => _visibleLimit = 20);
                   _updateSettings(_settings.copyWith(contentMode: mode));
                 },
               );
             }).toList(),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Sumber Level JLPT',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -732,16 +856,14 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               return ChoiceChip(
                 label: Text(level == 'ALL' ? 'Semua' : level),
                 selected: selected,
-                selectedColor: const Color(0xFFE06351),
-                backgroundColor: const Color(0xFF252830),
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
                 labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
+                  color: selected ? Colors.white : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 12,
                 ),
-                side: BorderSide(
-                  color: selected ? const Color(0xFFE06351) : Colors.white12,
-                ),
+                side: BorderSide(color: selected ? c.accent : c.border),
                 onSelected: (_) {
                   _updateSettings(
                     _settings.copyWith(levelFilter: level),
@@ -757,30 +879,31 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             children: [
               Text(
                 'Katalog Dataset (${filteredEntries.length} item)',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white70,
+                  color: c.muted,
                 ),
               ),
               Text(
-                'Menampilkan ${visibleEntries.length}',
-                style: const TextStyle(fontSize: 11, color: Colors.white54),
+                'Tampil ${visibleEntries.length}',
+                style: TextStyle(fontSize: 11, color: c.muted),
               ),
             ],
           ),
           const SizedBox(height: 8),
           TextField(
+            style: TextStyle(color: c.text, fontSize: 13),
             onChanged: (v) => setState(() {
               _searchQuery = v;
-              _visibleLimit = 24;
+              _visibleLimit = 20;
             }),
             decoration: InputDecoration(
               hintText: 'Cari Kanji, Kotoba, arti, atau bacaan...',
-              hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
-              prefixIcon: const Icon(Icons.search, size: 18),
+              hintStyle: TextStyle(fontSize: 12, color: c.muted),
+              prefixIcon: Icon(Icons.search, size: 18, color: c.muted),
               filled: true,
-              fillColor: const Color(0xFF252830),
+              fillColor: c.surface2,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -809,12 +932,10 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF252830),
+                    color: c.surface2,
                     borderRadius: BorderRadius.circular(13),
                     border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFFE06351)
-                          : Colors.white12,
+                      color: isSelected ? c.accent : c.border,
                       width: isSelected ? 1.5 : 1,
                     ),
                   ),
@@ -827,9 +948,9 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: item.isKotoba ? 16 : 24,
+                            fontSize: item.isKotoba ? 15 : 23,
                             fontWeight: FontWeight.w300,
-                            color: Colors.white,
+                            color: c.text,
                           ),
                         ),
                       ),
@@ -843,9 +964,10 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                               item.displayMeaning,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
+                                color: c.text,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -853,9 +975,9 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
                               '${item.isKotoba ? 'Kotoba' : 'Kanji'} • ${item.kanji.level}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10,
-                                color: Color(0xFFFF9B8C),
+                                color: c.accentText,
                               ),
                             ),
                           ],
@@ -874,8 +996,8 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               child: OutlinedButton(
                 onPressed: () => setState(() => _visibleLimit += 36),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  side: const BorderSide(color: Colors.white12),
+                  foregroundColor: c.text,
+                  side: BorderSide(color: c.borderStrong),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -888,12 +1010,12 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             ),
           ],
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Jenis Bacaan',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -905,16 +1027,14 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               return ChoiceChip(
                 label: Text(type.label),
                 selected: selected,
-                selectedColor: const Color(0xFFE06351),
-                backgroundColor: const Color(0xFF252830),
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
                 labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
+                  color: selected ? Colors.white : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 12,
                 ),
-                side: BorderSide(
-                  color: selected ? const Color(0xFFE06351) : Colors.white12,
-                ),
+                side: BorderSide(color: selected ? c.accent : c.border),
                 onSelected: (_) {
                   _updateSettings(_settings.copyWith(readingType: type));
                 },
@@ -922,12 +1042,12 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
             }).toList(),
           ),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Aksara Kana (disertai Romaji)',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -942,16 +1062,14 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
               return ChoiceChip(
                 label: Text(sample),
                 selected: selected,
-                selectedColor: const Color(0xFFE06351),
-                backgroundColor: const Color(0xFF252830),
+                selectedColor: c.accent,
+                backgroundColor: c.surface2,
                 labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
+                  color: selected ? Colors.white : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   fontSize: 12,
                 ),
-                side: BorderSide(
-                  color: selected ? const Color(0xFFE06351) : Colors.white12,
-                ),
+                side: BorderSide(color: selected ? c.accent : c.border),
                 onSelected: (_) {
                   _updateSettings(_settings.copyWith(kanaScript: script));
                 },
@@ -965,7 +1083,7 @@ class _WallpaperConfigScreenState extends ConsumerState<WallpaperConfigScreen> {
 }
 
 /// Mockup visual layar kunci Android proporsional yang mencerminkan hasil
-/// render Canvas WallpaperService (Y = 28%–39%, monokrom, borderless, w300).
+/// render Canvas WallpaperService (monokrom, borderless, w300, posisi Y dinamis).
 class _LockScreenMockup extends StatelessWidget {
   final KanjiModel kanji;
   final bool asKotoba;
@@ -1010,12 +1128,12 @@ class _LockScreenMockup extends StatelessWidget {
       width: 224,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: Colors.white24, width: 3),
+        border: Border.all(color: AppColors.of(context).borderStrong, width: 3),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x73000000),
-            blurRadius: 24,
-            offset: Offset(0, 12),
+            color: Color(0x52000000),
+            blurRadius: 22,
+            offset: Offset(0, 10),
           ),
         ],
       ),
@@ -1027,10 +1145,9 @@ class _LockScreenMockup extends StatelessWidget {
             builder: (context, constraints) {
               final h = constraints.maxHeight;
               final w = constraints.maxWidth;
-              final safeTop = h * WallpaperService.safeZoneTopRatio;
+              final safeTop = h * settings.safeZoneTopRatio;
               final safeHeight = h *
-                  (WallpaperService.safeZoneBottomRatio -
-                      WallpaperService.safeZoneTopRatio);
+                  (settings.safeZoneBottomRatio - settings.safeZoneTopRatio);
 
               return Container(
                 color: settings.theme.backgroundColor,

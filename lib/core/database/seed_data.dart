@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:sqflite/sqflite.dart';
 
@@ -19,11 +20,26 @@ class SeedResult {
   });
 }
 
+List<Map<String, dynamic>> _parseKanjiJsonInIsolate(String rawJson) {
+  final List<dynamic> decoded = jsonDecode(rawJson) as List<dynamic>;
+  return decoded
+      .map((item) => KanjiModel.fromMap(Map<String, dynamic>.from(item as Map)).toMap())
+      .toList(growable: false);
+}
+
+List<Map<String, dynamic>> _parseGrammarJsonInIsolate(String rawJson) {
+  final List<dynamic> decoded = jsonDecode(rawJson) as List<dynamic>;
+  return decoded
+      .map((item) => GrammarModel.fromMap(Map<String, dynamic>.from(item as Map)).toMap())
+      .toList(growable: false);
+}
+
 class SeedDataLoader {
   static const String kanjiAssetPath = 'assets/data/kanji_n5_n1.json';
   static const String grammarAssetPath = 'assets/data/grammar_n5_n1.json';
 
   /// Memuat data Kanji dan Grammar dari assets JSON ke SQLite jika tabel masih kosong.
+  /// Parsing JSON dijalankan di background isolate (compute) agar UI tetap 60fps & responsif.
   static Future<SeedResult> seedIfEmpty({DbHelper? dbHelper}) async {
     final helper = dbHelper ?? DbHelper.instance;
     final db = await helper.database;
@@ -44,44 +60,38 @@ class SeedDataLoader {
 
     if (existingKanji == 0) {
       final rawJson = await rootBundle.loadString(kanjiAssetPath);
-      final List<dynamic> decoded = jsonDecode(rawJson) as List<dynamic>;
-      final kanjiList = decoded
-          .map((item) => KanjiModel.fromMap(Map<String, dynamic>.from(item as Map)))
-          .toList();
+      final kanjiMaps = await compute(_parseKanjiJsonInIsolate, rawJson);
 
       await db.transaction((txn) async {
         final batch = txn.batch();
-        for (final kanji in kanjiList) {
+        for (final map in kanjiMaps) {
           batch.insert(
             DbHelper.tableKanji,
-            kanji.toMap(),
+            map,
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
         }
         await batch.commit(noResult: true);
       });
-      kanjiInserted = kanjiList.length;
+      kanjiInserted = kanjiMaps.length;
     }
 
     if (existingGrammar == 0) {
       final rawJson = await rootBundle.loadString(grammarAssetPath);
-      final List<dynamic> decoded = jsonDecode(rawJson) as List<dynamic>;
-      final grammarList = decoded
-          .map((item) => GrammarModel.fromMap(Map<String, dynamic>.from(item as Map)))
-          .toList();
+      final grammarMaps = await compute(_parseGrammarJsonInIsolate, rawJson);
 
       await db.transaction((txn) async {
         final batch = txn.batch();
-        for (final grammar in grammarList) {
+        for (final map in grammarMaps) {
           batch.insert(
             DbHelper.tableGrammar,
-            grammar.toMap(),
+            map,
             conflictAlgorithm: ConflictAlgorithm.ignore,
           );
         }
         await batch.commit(noResult: true);
       });
-      grammarInserted = grammarList.length;
+      grammarInserted = grammarMaps.length;
     }
 
     return SeedResult(

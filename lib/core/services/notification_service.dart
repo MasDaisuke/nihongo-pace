@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/data/latest_10y.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 class DailyReminderSlot {
@@ -103,7 +103,6 @@ class NotificationService {
       onDidReceiveNotificationResponse: _handleNotificationResponse,
     );
 
-    await _requestAndroidPermissions();
     _initialized = true;
 
     // Jika aplikasi dibuka langsung dari notifikasi (cold start), tunggu frame pertama agar Navigator siap
@@ -117,11 +116,14 @@ class NotificationService {
       }
     }
 
-    // Pastikan jadwal tersimpan sinkron saat startup
-    final saved = await loadSettings();
-    if (saved.masterEnabled) {
-      await applySettings(saved);
-    }
+    // Minta izin & sinkronkan jadwal secara non-blocking agar startup instan
+    Future<void>.microtask(() async {
+      await _requestAndroidPermissions();
+      final saved = await loadSettings();
+      if (saved.masterEnabled) {
+        await applySettings(saved);
+      }
+    });
   }
 
   static void _handleNotificationResponse(NotificationResponse response) {

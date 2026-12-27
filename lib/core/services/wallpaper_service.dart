@@ -103,6 +103,7 @@ class WallpaperSettings {
   final WallpaperTheme theme;
   final int screenWidthPx;
   final int screenHeightPx;
+  final double safeZoneTopRatio;
   final int? lastKanjiId;
   final DateTime? lastUpdatedAt;
 
@@ -116,9 +117,12 @@ class WallpaperSettings {
     this.theme = WallpaperTheme.dark,
     this.screenWidthPx = 1080,
     this.screenHeightPx = 2400,
+    this.safeZoneTopRatio = 0.36,
     this.lastKanjiId,
     this.lastUpdatedAt,
   });
+
+  double get safeZoneBottomRatio => (safeZoneTopRatio + 0.11).clamp(0.35, 0.78);
 
   WallpaperSettings copyWith({
     bool? autoUpdateEnabled,
@@ -130,6 +134,7 @@ class WallpaperSettings {
     WallpaperTheme? theme,
     int? screenWidthPx,
     int? screenHeightPx,
+    double? safeZoneTopRatio,
     int? lastKanjiId,
     DateTime? lastUpdatedAt,
   }) {
@@ -143,6 +148,7 @@ class WallpaperSettings {
       theme: theme ?? this.theme,
       screenWidthPx: screenWidthPx ?? this.screenWidthPx,
       screenHeightPx: screenHeightPx ?? this.screenHeightPx,
+      safeZoneTopRatio: safeZoneTopRatio ?? this.safeZoneTopRatio,
       lastKanjiId: lastKanjiId ?? this.lastKanjiId,
       lastUpdatedAt: lastUpdatedAt ?? this.lastUpdatedAt,
     );
@@ -188,6 +194,7 @@ class WallpaperService {
   static const String _kTheme = 'wallpaper_theme';
   static const String _kScreenWidthPx = 'wallpaper_screen_width_px';
   static const String _kScreenHeightPx = 'wallpaper_screen_height_px';
+  static const String _kSafeZoneTopRatio = 'wallpaper_safe_zone_top_ratio';
   static const String _kLastKanjiId = 'wallpaper_last_kanji_id';
   static const String _kLastUpdatedAt = 'wallpaper_last_updated_at';
 
@@ -219,6 +226,8 @@ class WallpaperService {
       theme: WallpaperTheme.fromKey(prefs.getString(_kTheme)),
       screenWidthPx: (prefs.getInt(_kScreenWidthPx) ?? 1080).clamp(480, 2160),
       screenHeightPx: (prefs.getInt(_kScreenHeightPx) ?? 2400).clamp(800, 4096),
+      safeZoneTopRatio:
+          (prefs.getDouble(_kSafeZoneTopRatio) ?? 0.36).clamp(0.24, 0.62),
       lastKanjiId: prefs.getInt(_kLastKanjiId),
       lastUpdatedAt: updatedIso != null ? DateTime.tryParse(updatedIso) : null,
     );
@@ -235,6 +244,7 @@ class WallpaperService {
     await prefs.setString(_kTheme, settings.theme.key);
     await prefs.setInt(_kScreenWidthPx, settings.screenWidthPx);
     await prefs.setInt(_kScreenHeightPx, settings.screenHeightPx);
+    await prefs.setDouble(_kSafeZoneTopRatio, settings.safeZoneTopRatio);
     if (settings.lastKanjiId != null) {
       await prefs.setInt(_kLastKanjiId, settings.lastKanjiId!);
     }
@@ -427,9 +437,9 @@ class WallpaperService {
     final bgPaint = Paint()..color = settings.theme.backgroundColor;
     canvas.drawRect(Rect.fromLTWH(0, 0, w, h), bgPaint);
 
-    // 2. Hitung safe zone vertikal tepat di bawah jam horizontal (Y = 28% - 39%)
-    final zoneTop = h * safeZoneTopRatio;
-    final zoneBottom = h * safeZoneBottomRatio;
+    // 2. Hitung safe zone vertikal sesuai preferensi perangkat (default 36% untuk Xiaomi/HyperOS & Android)
+    final zoneTop = h * settings.safeZoneTopRatio;
+    final zoneBottom = h * settings.safeZoneBottomRatio;
     final zoneHeight = zoneBottom - zoneTop;
     final zoneCenterY = zoneTop + (zoneHeight / 2);
 
@@ -609,6 +619,23 @@ class WallpaperService {
     return fallback;
   }
 
+  /// Mengambil resolusi fisik penuh layar perangkat dari Android WindowMetrics
+  /// agar wallpaper tidak ter-zoom / terpotong di Xiaomi MIUI/HyperOS.
+  static Future<({int width, int height})?> getRealDisplayMetrics() async {
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getRealDisplayMetrics',
+      );
+      if (map == null) return null;
+      final w = (map['width'] as num?)?.toInt();
+      final h = (map['height'] as num?)?.toInt();
+      if (w == null || h == null || w < 360 || h < 640) return null;
+      return (width: w.clamp(480, 2160), height: h.clamp(800, 4096));
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Memanggil native Kotlin MethodChannel (`com.nihongopace/wallpaper`) untuk
   /// memasang gambar PNG sebagai wallpaper Lock Screen Android (`FLAG_LOCK`).
   static Future<bool> setLockScreenWallpaper(String imagePath) async {
@@ -617,6 +644,49 @@ class WallpaperService {
       {'imagePath': imagePath},
     );
     return result ?? false;
+  }
+
+  /// Menyimpan PNG ke Galeri (Pictures/NihongoPace) dan membuka pemilih wallpaper
+  /// sistem (sangat direkomendasikan untuk Xiaomi MIUI / HyperOS).
+  static Future<WallpaperApplyResult> generateAndOpenSystemWallpaper({
+    required KanjiModel kanji,
+    required WallpaperSettings settings,
+    bool asKotoba = false,
+  }) async {
+    final effectiveKotoba = asKotoba && hasKotobaWithKanji(kanji);
+    final label = buildPrimaryGlyph(kanji, asKotoba: effectiveKotoba);
+    try {
+      final file = await renderKanjiWallpaperToFile(
+        kanji: kanji,
+        settings: settings,
+        asKotoba: effectiveKotoba,
+      );
+      final opened = await _channel.invokeMethod<bool>(
+            'openSystemWallpaperPicker',
+            {'imagePath': file.path},
+          ) ??
+          false;
+      if (!opened) {
+        return WallpaperApplyResult(
+          success: false,
+          kanji: kanji,
+          message: 'Gagal membuka pemilih wallpaper sistem.',
+        );
+      }
+      await recordLastApplied(kanji.id, DateTime.now());
+      return WallpaperApplyResult(
+        success: true,
+        kanji: kanji,
+        imagePath: file.path,
+        message: 'Wallpaper "$label" disimpan ke Galeri & dibuka di pemilih sistem.',
+      );
+    } catch (e) {
+      return WallpaperApplyResult(
+        success: false,
+        kanji: kanji,
+        message: 'Gagal membuka pemilih wallpaper sistem: $e',
+      );
+    }
   }
 
   /// Pipeline penuh: pilih Kanji/Kotoba -> render Canvas ke PNG -> set Lock Screen -> simpan riwayat.

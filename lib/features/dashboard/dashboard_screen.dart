@@ -2,15 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
+import '../../core/theme/app_theme.dart';
 import '../../data/models/grammar_model.dart';
 import '../../data/models/kanji_model.dart';
 import '../learning/learning_screen.dart';
 import '../learning/quiz_generator.dart';
-import '../reminder/reminder_screen.dart';
-import '../wallpaper_config/wallpaper_config_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
-  const DashboardScreen({super.key});
+  final bool embedded;
+
+  const DashboardScreen({super.key, this.embedded = false});
+
+  static const Map<String, int> _levelKanjiCounts = {
+    'N5': 80,
+    'N4': 166,
+    'N3': 372,
+    'N2': 368,
+    'N1': 1397,
+  };
+
+  static const Map<String, String?> _nextLevelMap = {
+    'N5': 'N4',
+    'N4': 'N3',
+    'N3': 'N2',
+    'N2': 'N1',
+    'N1': null,
+  };
 
   Future<void> _openLearning(
     BuildContext context,
@@ -19,6 +36,11 @@ class DashboardScreen extends ConsumerWidget {
     required LearningTrack track,
     required LearningMode mode,
   }) async {
+    ref.read(selectedLevelProvider.notifier).state = level;
+    if (embedded && track == LearningTrack.kanji && mode == LearningMode.flashcard) {
+      ref.read(activeTabProvider.notifier).state = 1;
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -37,10 +59,11 @@ class DashboardScreen extends ConsumerWidget {
     String level,
     List<KanjiModel> list,
   ) {
+    final c = AppColors.of(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF16181D),
+      backgroundColor: c.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -55,20 +78,23 @@ class DashboardScreen extends ConsumerWidget {
         itemBuilder: (k) => ListTile(
           leading: Text(
             k.character,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w300,
-              color: Colors.white,
+              color: c.text,
             ),
           ),
-          title: Text(k.meaning, style: const TextStyle(fontWeight: FontWeight.w600)),
+          title: Text(
+            k.meaning,
+            style: TextStyle(fontWeight: FontWeight.w600, color: c.text),
+          ),
           subtitle: Text(
             'Kun: ${k.kunyomiHiragana} • On: ${k.onyomiHiragana}',
-            style: const TextStyle(fontSize: 12, color: Colors.white60),
+            style: TextStyle(fontSize: 12, color: c.muted),
           ),
           trailing: Text(
             k.exampleWord,
-            style: const TextStyle(fontSize: 12, color: Color(0xFFFF9B8C)),
+            style: TextStyle(fontSize: 12, color: c.accentText),
           ),
         ),
       ),
@@ -80,10 +106,11 @@ class DashboardScreen extends ConsumerWidget {
     String level,
     List<GrammarModel> list,
   ) {
+    final c = AppColors.of(context);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF16181D),
+      backgroundColor: c.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -97,14 +124,11 @@ class DashboardScreen extends ConsumerWidget {
         itemBuilder: (g) => ListTile(
           title: Text(
             g.pattern,
-            style: const TextStyle(
-              fontWeight: FontWeight.w700,
-              color: Color(0xFFFF9B8C),
-            ),
+            style: TextStyle(fontWeight: FontWeight.w700, color: c.accentText),
           ),
           subtitle: Text(
             '${g.meaning}\n${g.exampleJp}',
-            style: const TextStyle(fontSize: 12, color: Colors.white70),
+            style: TextStyle(fontSize: 12, color: c.muted),
           ),
           isThreeLine: true,
         ),
@@ -114,414 +138,492 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = AppColors.of(context);
     final selectedLevel = ref.watch(selectedLevelProvider);
     final statsAsync = ref.watch(userStatsProvider);
     final summaryAsync = ref.watch(levelSummaryProvider(selectedLevel));
     final kanjiAsync = ref.watch(kanjiByLevelProvider(selectedLevel));
     final grammarAsync = ref.watch(grammarByLevelProvider(selectedLevel));
+    final nextLevel = _nextLevelMap[selectedLevel];
+    final nextKanjiAsync =
+        nextLevel != null ? ref.watch(kanjiByLevelProvider(nextLevel)) : null;
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'NihongoPace',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 20),
-            ),
-            Text(
-              'Belajar Jepang Mandiri • Offline-First',
-              style: TextStyle(fontSize: 12, color: Colors.white60),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Ganti Mode Terang / Gelap',
-            icon: Icon(
-              ref.watch(appThemeModeProvider) == ThemeMode.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
-            ),
-            onPressed: () {
-              final current = ref.read(appThemeModeProvider);
-              ref.read(appThemeModeProvider.notifier).state =
-                  current == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-            },
-          ),
-          IconButton(
-            tooltip: 'Pengingat Harian',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ReminderScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Layar Kunci Kanji',
-            icon: const Icon(Icons.wallpaper_outlined),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const WallpaperConfigScreen()),
-              );
-            },
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          refreshLearningProviders(ref, selectedLevel);
-          ref.invalidate(kanjiByLevelProvider(selectedLevel));
-          ref.invalidate(grammarByLevelProvider(selectedLevel));
-        },
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-          children: [
-            // Streak & XP Card
-            statsAsync.when(
-              data: (stats) => Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1E24),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0x2AE06351),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.local_fire_department,
-                                    color: Color(0xFFE06351),
-                                    size: 18,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${stats.streakDays} Hari',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFFFF9B8C),
-                                    ),
-                                  ),
-                                ],
-                              ),
+    final body = RefreshIndicator(
+      onRefresh: () async {
+        refreshLearningProviders(ref, selectedLevel);
+        ref.invalidate(kanjiByLevelProvider(selectedLevel));
+        ref.invalidate(grammarByLevelProvider(selectedLevel));
+      },
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, embedded ? 96 : 28),
+        children: [
+          // 1. Streak & XP Card
+          statsAsync.when(
+            data: (stats) => _CardBox(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Level ${stats.playerLevel}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white70,
-                              ),
+                            decoration: BoxDecoration(
+                              color: c.accentSoft,
+                              borderRadius: BorderRadius.circular(999),
                             ),
-                          ],
-                        ),
-                        Text(
-                          '${stats.xp} XP',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                            color: Color(0xFFE06351),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  color: c.accent,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '${stats.streakDays} Hari Streak',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.accentText,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: stats.levelProgress,
-                        minHeight: 8,
-                        backgroundColor: Colors.white12,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFFE06351),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${stats.xpInCurrentLevel} / 100 XP menuju Level ${stats.playerLevel + 1}',
-                      style: const TextStyle(fontSize: 12, color: Colors.white54),
-                    ),
-                  ],
-                ),
-              ),
-              loading: () => const SizedBox(
-                height: 100,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (e, _) => Text('Gagal memuat statistik: $e'),
-            ),
-            const SizedBox(height: 20),
-
-            // Level Selector N5 - N1 (dipisah per kelas, bebas lompat tanpa syarat)
-            const Text(
-              'Pilih Kelas JLPT (N5 – N1)',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            const Text(
-              'Dataset dipisah per kelas — bebas lanjut ke N4–N1 meski kelas sebelumnya belum selesai',
-              style: TextStyle(fontSize: 11.5, color: Colors.white60),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: jlptLevels.map((level) {
-                final isSelected = level == selectedLevel;
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () =>
-                          ref.read(selectedLevelProvider.notifier).state = level,
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFE06351)
-                              : const Color(0xFF1C1E24),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected
-                                ? const Color(0xFFE06351)
-                                : Colors.white10,
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            level,
+                          const SizedBox(width: 8),
+                          Text(
+                            'Lv. ${stats.playerLevel}',
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: isSelected ? Colors.white : Colors.white70,
+                              fontWeight: FontWeight.w600,
+                              color: c.muted,
+                              fontSize: 13,
                             ),
                           ),
+                        ],
+                      ),
+                      Text(
+                        '${stats.xp} XP',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          color: c.accent,
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: stats.levelProgress,
+                      minHeight: 8,
+                      backgroundColor: c.surface2,
+                      valueColor: AlwaysStoppedAnimation<Color>(c.accent),
                     ),
                   ),
-                );
-              }).toList(),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${stats.xpInCurrentLevel} / 100 XP menuju Level ${stats.playerLevel + 1}',
+                    style: TextStyle(fontSize: 11.5, color: c.muted),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 18),
+            loading: () => const SizedBox(
+              height: 92,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+            error: (e, _) => Text('Gagal memuat statistik: $e'),
+          ),
+          const SizedBox(height: 14),
 
-            // Summary & Mode Entry Card
-            summaryAsync.when(
-              data: (summary) => Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1C1E24),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white10),
+          // 2. Pilih Kelas JLPT (N5 - N1 terpisah, bebas lompat)
+          _CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pilih Kelas JLPT (N5 – N1)',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.text,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Materi JLPT ${summary.level}',
-                          style: const TextStyle(
-                            fontSize: 16,
+                const SizedBox(height: 3),
+                Text(
+                  'Materi dipisahkan per kelas — bebas lanjut ke kelas mana saja tanpa harus menamatkan N5 dulu.',
+                  style: TextStyle(fontSize: 11.5, color: c.muted),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: jlptLevels.map((level) {
+                    final isSelected = level == selectedLevel;
+                    final count = _levelKanjiCounts[level] ?? 0;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: () => ref
+                              .read(selectedLevelProvider.notifier)
+                              .state = level,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isSelected ? c.accent : c.surface2,
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(
+                                color: isSelected ? c.accent : c.border,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  level,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected ? Colors.white : c.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$count',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color:
+                                        isSelected ? Colors.white70 : c.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. Ringkasan Kelas Aktif
+          summaryAsync.when(
+            data: (summary) => _CardBox(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kelas JLPT ${summary.level}',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: c.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${summary.learnedKanji}/${summary.totalKanji} Kanji • ${summary.learnedGrammar}/${summary.totalGrammar} Bunpou',
+                            style: TextStyle(fontSize: 12, color: c.muted),
+                          ),
+                        ],
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.successSoft,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Terbuka Bebas',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: c.success,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0x224CAF50),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            '${summary.dueCount} siap diulas',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF81C784),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _StatTile(
-                            label: 'Kanji',
-                            value: '${summary.learnedKanji}/${summary.totalKanji}',
-                            icon: Icons.translate,
-                            onTap: () => _openLearning(
-                              context,
-                              ref,
-                              level: selectedLevel,
-                              track: LearningTrack.kanji,
-                              mode: LearningMode.flashcard,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _StatTile(
-                            label: 'Bunpou',
-                            value:
-                                '${summary.learnedGrammar}/${summary.totalGrammar}',
-                            icon: Icons.menu_book_outlined,
-                            onTap: () => _openLearning(
-                              context,
-                              ref,
-                              level: selectedLevel,
-                              track: LearningTrack.grammar,
-                              mode: LearningMode.flashcard,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFE06351),
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: () => _openLearning(
-                              context,
-                              ref,
-                              level: selectedLevel,
-                              track: LearningTrack.kanji,
-                              mode: LearningMode.flashcard,
-                            ),
-                            icon: const Icon(Icons.style_outlined, size: 18),
-                            label: const Text(
-                              'Flashcard SRS',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white24),
-                              padding: const EdgeInsets.symmetric(vertical: 13),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: () => _openLearning(
-                              context,
-                              ref,
-                              level: selectedLevel,
-                              track: LearningTrack.kanji,
-                              mode: LearningMode.quiz,
-                            ),
-                            icon: const Icon(Icons.quiz_outlined, size: 18),
-                            label: const Text(
-                              'Kuis',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              loading: () => const SizedBox(
-                height: 140,
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (e, _) => Text('Gagal memuat ringkasan: $e'),
-            ),
-            const SizedBox(height: 22),
-
-            // Kanji Preview (12 items + View All modal for smooth N1 performance)
-            kanjiAsync.when(
-              data: (kanjiList) {
-                final preview = kanjiList.take(12).toList();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Kanji $selectedLevel (${kanjiList.length})',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              _showAllKanjiSheet(context, selectedLevel, kanjiList),
-                          child: const Text('Lihat Semua'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: preview.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                        childAspectRatio: 1.0,
                       ),
-                      itemBuilder: (_, i) {
-                        final k = preview[i];
-                        return Container(
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: c.accent,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                          ),
+                          onPressed: () => _openLearning(
+                            context,
+                            ref,
+                            level: selectedLevel,
+                            track: LearningTrack.kanji,
+                            mode: LearningMode.flashcard,
+                          ),
+                          icon: const Icon(Icons.style_outlined, size: 17),
+                          label: Text(
+                            'Flashcard $selectedLevel',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: c.text,
+                            side: BorderSide(color: c.borderStrong),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                          ),
+                          onPressed: () => _openLearning(
+                            context,
+                            ref,
+                            level: selectedLevel,
+                            track: LearningTrack.kanji,
+                            mode: LearningMode.quiz,
+                          ),
+                          icon: const Icon(Icons.quiz_outlined, size: 17),
+                          label: const Text(
+                            'Kuis',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            loading: () => const SizedBox(
+              height: 120,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
+            error: (e, _) => Text('Gagal memuat ringkasan: $e'),
+          ),
+
+          // 4. Preview Lanjut ke Kelas Berikutnya (mis. N5 -> N4 meski N5 belum selesai)
+          if (nextLevel != null && nextKanjiAsync != null) ...[
+            const SizedBox(height: 14),
+            nextKanjiAsync.when(
+              data: (nextList) {
+                final sample4 = nextList.take(4).toList();
+                return _CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Mau langsung lanjut ke $nextLevel?',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Bisa mulai belajar $nextLevel (${nextList.length} Kanji) walau $selectedLevel belum selesai.',
+                                  style: TextStyle(fontSize: 11.5, color: c.muted),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.accentSoft,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              nextLevel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: c.accentText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: sample4.map((k) {
+                          return Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(11),
+                                onTap: () => ref
+                                    .read(selectedLevelProvider.notifier)
+                                    .state = nextLevel,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                    horizontal: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.surface2,
+                                    borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(color: c.border),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        k.character,
+                                        style: TextStyle(
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w300,
+                                          color: c.text,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        k.meaning,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: c.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: c.text,
+                            side: BorderSide(color: c.borderStrong),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () => ref
+                              .read(selectedLevelProvider.notifier)
+                              .state = nextLevel,
+                          child: Text('Buka Kelas $nextLevel Sekarang →'),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+              loading: () => const SizedBox.shrink(),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+
+          // 5. Kanji Preview Grid
+          kanjiAsync.when(
+            data: (kanjiList) {
+              final preview = kanjiList.take(12).toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Kanji $selectedLevel (${kanjiList.length})',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            _showAllKanjiSheet(context, selectedLevel, kanjiList),
+                        child: Text(
+                          'Lihat Semua',
+                          style: TextStyle(color: c.accentText),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: preview.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 1.0,
+                    ),
+                    itemBuilder: (_, i) {
+                      final k = preview[i];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _openLearning(
+                          context,
+                          ref,
+                          level: selectedLevel,
+                          track: LearningTrack.kanji,
+                          mode: LearningMode.flashcard,
+                        ),
+                        child: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1C1E24),
+                            color: c.surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white10),
+                            border: Border.all(color: c.border),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
                                 k.character,
-                                style: const TextStyle(
-                                  fontSize: 32,
+                                style: TextStyle(
+                                  fontSize: 30,
                                   fontWeight: FontWeight.w300,
-                                  color: Colors.white,
+                                  color: c.text,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -530,7 +632,11 @@ class DashboardScreen extends ConsumerWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 12),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.text,
+                                ),
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -539,150 +645,123 @@ class DashboardScreen extends ConsumerWidget {
                                     : k.onyomiHiragana,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.white54,
-                                ),
+                                style: TextStyle(fontSize: 10.5, color: c.muted),
                               ),
                             ],
                           ),
-                        );
-                      },
-                    ),
-                  ],
-                );
-              },
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error memuat Kanji: $e'),
-            ),
-            const SizedBox(height: 20),
-
-            // Grammar Preview (5 items + View All modal)
-            grammarAsync.when(
-              data: (grammarList) {
-                final preview = grammarList.take(5).toList();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Pola Kalimat $selectedLevel (${grammarList.length})',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () => _showAllGrammarSheet(
-                            context,
-                            selectedLevel,
-                            grammarList,
-                          ),
-                          child: const Text('Lihat Semua'),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ...preview.map((g) {
-                      return Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF1C1E24),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              g.pattern,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFFFF9B8C),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              g.meaning,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              g.exampleJp,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.white60,
-                              ),
-                            ),
-                          ],
                         ),
                       );
-                    }),
-                  ],
-                );
-              },
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error memuat Bunpou: $e'),
-            ),
-          ],
-        ),
+                    },
+                  ),
+                ],
+              );
+            },
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => Text('Error memuat Kanji: $e'),
+          ),
+          const SizedBox(height: 18),
+
+          // 6. Grammar Preview
+          grammarAsync.when(
+            data: (grammarList) {
+              final preview = grammarList.take(4).toList();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Pola Kalimat $selectedLevel (${grammarList.length})',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: c.text,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _showAllGrammarSheet(
+                          context,
+                          selectedLevel,
+                          grammarList,
+                        ),
+                        child: Text(
+                          'Lihat Semua',
+                          style: TextStyle(color: c.accentText),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  ...preview.map((g) {
+                    return Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: c.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: c.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            g.pattern,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: c.accentText,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            g.meaning,
+                            style: TextStyle(fontSize: 13, color: c.text),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            g.exampleJp,
+                            style: TextStyle(fontSize: 12, color: c.muted),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              );
+            },
+            loading: () => const LinearProgressIndicator(),
+            error: (e, _) => Text('Error memuat Bunpou: $e'),
+          ),
+        ],
       ),
+    );
+
+    if (embedded) return body;
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: AppBar(title: const Text('NihongoPace')),
+      body: body,
     );
   }
 }
 
-class _StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.onTap,
-  });
+class _CardBox extends StatelessWidget {
+  final Widget child;
+  const _CardBox({required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFF14161B),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: const Color(0xFFE06351)),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(fontSize: 11, color: Colors.white54),
-                ),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+    final c = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.border),
       ),
+      child: child,
     );
   }
 }
@@ -710,6 +789,7 @@ class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> 
 
   @override
   Widget build(BuildContext context) {
+    final c = AppColors.of(context);
     final q = _query.trim().toLowerCase();
     final filtered = q.isEmpty
         ? widget.items
@@ -727,7 +807,7 @@ class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> 
             width: 38,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.white24,
+              color: c.borderStrong,
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -738,14 +818,15 @@ class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> 
               children: [
                 Text(
                   widget.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
+                    color: c.text,
                   ),
                 ),
                 Text(
                   '${filtered.length} hasil',
-                  style: const TextStyle(fontSize: 12, color: Colors.white54),
+                  style: TextStyle(fontSize: 12, color: c.muted),
                 ),
               ],
             ),
@@ -753,12 +834,14 @@ class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> 
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: TextField(
+              style: TextStyle(color: c.text),
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
                 hintText: 'Cari karakter, arti, atau bacaan...',
-                prefixIcon: const Icon(Icons.search, size: 18),
+                hintStyle: TextStyle(color: c.muted),
+                prefixIcon: Icon(Icons.search, size: 18, color: c.muted),
                 filled: true,
-                fillColor: const Color(0xFF1C1E24),
+                fillColor: c.surface2,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -771,8 +854,7 @@ class _SearchableCatalogSheetState<T> extends State<_SearchableCatalogSheet<T>> 
             child: ListView.separated(
               controller: scrollController,
               itemCount: filtered.length,
-              separatorBuilder: (_, __) =>
-                  const Divider(height: 1, color: Colors.white10),
+              separatorBuilder: (_, __) => Divider(height: 1, color: c.border),
               itemBuilder: (_, index) => widget.itemBuilder(filtered[index]),
             ),
           ),
