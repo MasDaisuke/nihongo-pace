@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "level": "N5",
+    "pattern": "～てもいいです",
+    "meaning": "Boleh melakukan ~",
+    "structure": "Kata Kerja (Bentuk-te) + もいいです",
+    "example_jp": "ここで写真を撮ってもいいですか。",
+    "example_reading": "ここでしゃしんをとってもいいですか。",
+    "example_id": "Apakah boleh mengambil foto di sini?"
+  },
+  {
+    "id": 2,
+    "level": "N5",
+    "pattern": "～たいです",
+    "meaning": "Ingin melakukan ~",
+    "structure": "Kata Kerja (Bentuk-masu tanpa ます) + たいです",
+    "example_jp": "日本へ行きたいです。",
+    "example_reading": "にほんへいきたいです。",
+    "example_id": "Saya ingin pergi ke Jepang."
+  },
+  {
+    "id": 3,
+    "level": "N4",
+    "pattern": "～ようにする",
+    "meaning": "Berusaha untuk membiasakan ~",
+    "structure": "Kata Kerja (Bentuk Kamus / Bentuk-nai) + ようにする",
+    "example_jp": "毎日日本語を勉強するようにしています。",
+    "example_reading": "まいにちにほんごをべんきょうするようにしています。",
+    "example_id": "Saya berusaha membiasakan belajar bahasa Jepang setiap hari."
+  },
+  {
+    "id": 4,
+    "level": "N3",
+    "pattern": "～おかげで",
+    "meaning": "Berkat ~ (dampak positif)",
+    "structure": "Bentuk Biasa / Kata Benda + の + おかげで",
+    "example_jp": "毎日練習したおかげで、試験に合格しました。",
+    "example_reading": "まいにちれんしゅうしたおかげで、しけんにごうかくしました。",
+    "example_id": "Berkat berlatih setiap hari, saya lulus ujian."
+  },
+  {
+    "id": 5,
+    "level": "N2",
+    "pattern": "～わけにはいかない",
+    "meaning": "Tidak bisa / tidak mungkin (karena alasan moral atau situasi)",
+    "structure": "Kata Kerja (Bentuk Kamus) + わけにはいかない",
+    "example_jp": "明日は大切な会議があるので、休むわけにはいかない。",
+    "example_reading": "あしたはたいせつなかいぎがあるので、やすむわけにはいかない。",
+    "example_id": "Karena besok ada rapat penting, saya tidak mungkin libur."
+  },
+  {
+    "id": 6,
+    "level": "N1",
+    "pattern": "～ざるを得ない",
+    "meaning": "Mau tidak mau harus ~ / terpaksa ~",
+    "structure": "Kata Kerja (Bentuk-nai tanpa ない) + ざるを得ない",
+    "example_jp": "台風のため、予定を変更せざるを得ない。",
+    "example_reading": "たいふうのため、よていをへんこうせざるをえない。",
+    "example_id": "Karena topan, mau tidak mau jadwal harus diubah."
+  }
+]
